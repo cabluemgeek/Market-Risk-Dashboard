@@ -342,6 +342,11 @@ function switchPage(id) {
   document.getElementById('pageTitle').textContent = meta.title;
   document.getElementById('pageDesc').textContent = meta.desc;
   renderPage(id);
+
+  requestAnimationFrame(() => {
+    const gd = document.querySelector(`#panel-${id} .plot`);
+    if (gd && gd.data) Plotly.Plots.resize(gd);
+  });
 }
 
 function buildPanels() {
@@ -519,25 +524,50 @@ function renderCorrelation() {
   el.innerHTML = `
     <div class="section">
       <div class="section-title"><span class="bar"></span>Pairwise Return Correlation</div>
-      <div class="copy" style="margin-bottom:14px;">Dark red pairs move together; dark blue pairs offset each other. A book dominated by red squares isn\u2019t really diversified.</div>
+      <div class="copy" style="margin-bottom:14px;">Dark red pairs move together; dark blue pairs offset each other.</div>
       <div class="card">
         <div id="plot-corr" class="plot" style="height:640px;"></div>
       </div>
     </div>
   `;
+
   const c = DATA.correlation;
-  Plotly.newPlot('plot-corr', [{
-    z: c.matrix, x: c.tickers, y: c.tickers, type: 'heatmap',
-    colorscale: [[0, '#3b6ee0'], [0.5, '#12161e'], [1, '#ff6b5e']],
-    zmin: -1, zmax: 1, hoverongaps: false,
-    hovertemplate: '%{x} × %{y}<br>%{z:.2f}<extra></extra>',
-    colorbar: { thickness: 12, outlinewidth: 0, tickfont: { size: 9, color: '#8b93a7' } }
-  }], {
-    ...PLOTLY_LAYOUT_BASE,
-    margin: { l: 70, r: 20, t: 10, b: 70 },
-    xaxis: { ...PLOTLY_LAYOUT_BASE.xaxis, tickfont: { size: 9 }, tickangle: -45 },
-    yaxis: { ...PLOTLY_LAYOUT_BASE.yaxis, tickfont: { size: 9 }, autorange: 'reversed' },
-  }, PLOTLY_CONFIG);
+
+  // Guard: bail loudly if the data isn't what we expect
+  if (!c || !Array.isArray(c.tickers) || !Array.isArray(c.matrix)) {
+    console.error('Correlation data missing or malformed:', c);
+    document.getElementById('plot-corr').innerHTML =
+      '<div class="copy">No correlation data available.</div>';
+    return;
+  }
+
+  requestAnimationFrame(() => {
+    const div = document.getElementById('plot-corr');
+    if (!div) return;
+
+    Plotly.purge(div); // clear any prior chart bound to this element
+
+    Plotly.newPlot(div, [{
+      z: c.matrix,
+      x: c.tickers,
+      y: c.tickers,
+      type: 'heatmap',
+      colorscale: [[0, '#3b6ee0'], [0.5, '#12161e'], [1, '#ff6b5e']],
+      zmin: -1, zmax: 1,
+      hoverongaps: false,
+      hovertemplate: '%{x} × %{y}<br>%{z:.2f}<extra></extra>',
+      colorbar: { thickness: 12, outlinewidth: 0, tickfont: { size: 9, color: '#8b93a7' } }
+    }], {
+      ...PLOTLY_LAYOUT_BASE,
+      margin: { l: 70, r: 20, t: 10, b: 70 },
+      xaxis: { ...PLOTLY_LAYOUT_BASE.xaxis, type: 'category', tickfont: { size: 9 }, tickangle: -45 },
+      yaxis: { ...PLOTLY_LAYOUT_BASE.yaxis, type: 'category', tickfont: { size: 9 }, autorange: 'reversed' },
+    }, PLOTLY_CONFIG).then(() => {
+      console.log('Heatmap rendered OK');
+    }).catch(err => {
+      console.error('Plotly.newPlot failed:', err);
+    });
+  });
 }
 
 /* ---------- 5. VAR ---------- */
